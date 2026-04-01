@@ -1,0 +1,132 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function isAdmin() {
+      return isAuthenticated() && (
+        request.auth.token.email == "h1brindepersonalizados@gmail.com" ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin')
+      );
+    }
+    
+    function hasOnlyAllowedFields(allowedFields) {
+      return request.resource.data.keys().hasOnly(allowedFields);
+    }
+    
+    function hasRequiredFields(requiredFields) {
+      return request.resource.data.keys().hasAll(requiredFields);
+    }
+    
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+    
+    function isValidProduct() {
+      let data = request.resource.data;
+      return hasRequiredFields(['id', 'name', 'price', 'description', 'image1', 'categoryId', 'createdAt']) &&
+             data.id is string && data.id.size() > 0 && data.id.size() < 100 &&
+             data.name is string && data.name.size() > 0 && data.name.size() < 200 &&
+             data.price is number && data.price >= 0 &&
+             data.description is string && data.description.size() < 5000 &&
+             data.image1 is string && data.image1.size() < 1000 &&
+             (data.image2 == null || (data.image2 is string && data.image2.size() < 1000)) &&
+             (data.videoUrl == null || (data.videoUrl is string && data.videoUrl.size() < 1000)) &&
+             data.categoryId is string && data.categoryId.size() > 0 && data.categoryId.size() < 100 &&
+             data.createdAt is number &&
+             (data.isFeatured == null || data.isFeatured is bool) &&
+             (data.isPromotion == null || data.isPromotion is bool);
+    }
+    
+    function isValidCategory() {
+      let data = request.resource.data;
+      return hasRequiredFields(['id', 'name']) &&
+             data.id is string && data.id.size() > 0 && data.id.size() < 100 &&
+             data.name is string && data.name.size() > 0 && data.name.size() < 100 &&
+             (data.slug == null || (data.slug is string && data.slug.size() < 100)) &&
+             (data.order == null || data.order is number);
+    }
+    
+    function isValidSettings() {
+      let data = request.resource.data;
+      return hasRequiredFields(['storeName', 'whatsappNumber', 'themeMode', 'primaryColor']) &&
+             data.storeName is string && data.storeName.size() > 0 && data.storeName.size() < 100 &&
+             data.whatsappNumber is string && data.whatsappNumber.size() < 50 &&
+             data.themeMode in ['premium', 'simple'] &&
+             data.primaryColor is string && data.primaryColor.size() < 20 &&
+             (data.logoUrl == null || (data.logoUrl is string && data.logoUrl.size() < 1000)) &&
+             (data.bannerUrl == null || (data.bannerUrl is string && data.bannerUrl.size() < 1000)) &&
+             (data.welcomeText == null || (data.welcomeText is string && data.welcomeText.size() < 500)) &&
+             (data.email == null || (data.email is string && data.email.size() < 100)) &&
+             (data.address == null || (data.address is string && data.address.size() < 500));
+    }
+    
+    function isValidCoupon() {
+      let data = request.resource.data;
+      return hasRequiredFields(['id', 'code', 'type', 'value', 'active', 'createdAt']) &&
+             data.id is string && data.id.size() > 0 && data.id.size() < 100 &&
+             data.code is string && data.code.size() > 0 && data.code.size() < 50 &&
+             data.type in ['percentage', 'fixed'] &&
+             data.value is number && data.value > 0 &&
+             data.active is bool &&
+             data.createdAt is number;
+    }
+    
+    function isValidUser() {
+      let data = request.resource.data;
+      return hasRequiredFields(['email', 'role']) &&
+             data.email is string && data.email.size() > 0 && data.email.size() < 100 &&
+             data.role in ['admin', 'user'];
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+    
+    match /products/{productId} {
+      allow read: if true;
+      allow create: if isAdmin() && isValidProduct();
+      allow update: if isAdmin() && isValidProduct();
+      allow delete: if isAdmin();
+    }
+    
+    match /categories/{categoryId} {
+      allow read: if true;
+      allow create: if isAdmin() && isValidCategory();
+      allow update: if isAdmin() && isValidCategory();
+      allow delete: if isAdmin();
+    }
+    
+    match /settings/{settingId} {
+      allow read: if true;
+      allow create: if isAdmin() && isValidSettings();
+      allow update: if isAdmin() && isValidSettings();
+      allow delete: if isAdmin();
+    }
+    
+    match /coupons/{couponId} {
+      // Anyone can read a specific coupon to validate it, but only admins can list all
+      allow get: if true;
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidCoupon();
+      allow update: if isAdmin() && isValidCoupon();
+      allow delete: if isAdmin();
+    }
+    
+    match /users/{userId} {
+      allow read: if isAdmin() || (isAuthenticated() && request.auth.uid == userId);
+      allow create: if isAdmin() && isValidUser();
+      allow update: if isAdmin() && isValidUser();
+      allow delete: if isAdmin();
+    }
+  }
+}
