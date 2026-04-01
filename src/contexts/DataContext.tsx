@@ -120,8 +120,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (docSnap.exists()) {
         setSettings(docSnap.data() as StoreSettings);
       } else {
-        // Create default settings if they don't exist
-        setDoc(doc(db, 'settings', 'global'), defaultSettings).catch(e => console.error(e));
+        // Use default settings if they don't exist in the database
+        setSettings(defaultSettings);
       }
     }, (error) => handleFirestoreError(error, OperationType.GET, 'settings/global'));
 
